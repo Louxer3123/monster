@@ -1,0 +1,16 @@
+{
+  "host": "ip",
+  "port": 0,
+  "username": "login",
+  "password": "pass",
+  "key_path": "~/.ssh/id_rsa",
+  "nginx_log": "/var/log/nginx/access.log",
+  "nginx_error_log": "/var/log/nginx/error.log",
+  "log_dirs": [
+    "/var/log",
+    "/tmp"
+  ],
+  "services": [
+    "nginx"
+  ]
+}
