@@ -1,110 +1,234 @@
 <!DOCTYPE html>
-<html lang="ru">
+<html lang="ru" data-theme="dark">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Monster — VPS Monitor</title>
+<script>
+// Тема применяется до отрисовки, чтобы не было вспышки
+try { document.documentElement.dataset.theme = localStorage.getItem('monster-theme') || 'dark'; }
+catch (_) { document.documentElement.dataset.theme = 'dark'; }
+</script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <style>
-:root {
-  --bg: #0d1117; --surface: #161b22; --surface2: #1c2128;
-  --border: #30363d; --text: #e6edf3; --muted: #7d8590;
-  --green: #3fb950; --yellow: #d29922; --red: #f85149;
-  --blue: #58a6ff; --purple: #bc8cff; --orange: #ffa657;
-  --accent: #238636; --radius: 8px;
+/* ═══ Темы (macOS-палитра) ═══ */
+[data-theme="dark"] {
+  --bg: #202023;
+  --sidebar-bg: rgba(44,44,47,.72);
+  --surface: rgba(255,255,255,.055);
+  --surface2: rgba(255,255,255,.10);
+  --surface-solid: #2c2c2f;
+  --border: rgba(255,255,255,.09);
+  --text: #f5f5f7;
+  --muted: #98989f;
+  --accent: #0a84ff;
+  --accent-ring: rgba(10,132,255,.28);
+  --green: #30d158; --yellow: #ffd60a; --red: #ff453a;
+  --blue: #0a84ff;  --purple: #bf5af2; --orange: #ff9f0a;
+  --green-tint: rgba(48,209,88,.16);  --red-tint: rgba(255,69,58,.16);
+  --yellow-tint: rgba(255,214,10,.16); --blue-tint: rgba(10,132,255,.14);
+  --track: rgba(128,128,128,.28);
+  --row-hover: rgba(255,255,255,.045);
+  --thead-bg: rgba(45,45,48,.94);
+  --card-shadow: 0 2px 12px rgba(0,0,0,.22);
+  --toast-bg: rgba(48,48,52,.92);
+  --overlay: rgba(0,0,0,.45);
 }
-* { box-sizing: border-box; margin: 0; padding: 0; }
-body { background: var(--bg); color: var(--text); font-family: 'Segoe UI', system-ui, sans-serif; font-size: 14px; min-height: 100vh; }
+[data-theme="light"] {
+  --bg: #f2f2f7;
+  --sidebar-bg: rgba(246,246,250,.78);
+  --surface: #ffffff;
+  --surface2: rgba(120,120,128,.10);
+  --surface-solid: #ffffff;
+  --border: rgba(0,0,0,.08);
+  --text: #1d1d1f;
+  --muted: #86868b;
+  --accent: #007aff;
+  --accent-ring: rgba(0,122,255,.22);
+  --green: #28a745; --yellow: #b54708; --red: #ff3b30;
+  --blue: #007aff;  --purple: #af52de; --orange: #ff9500;
+  --green-tint: rgba(40,167,69,.12);  --red-tint: rgba(255,59,48,.12);
+  --yellow-tint: rgba(181,71,8,.12);  --blue-tint: rgba(0,122,255,.10);
+  --track: rgba(120,120,128,.20);
+  --row-hover: rgba(0,0,0,.03);
+  --thead-bg: rgba(255,255,255,.94);
+  --card-shadow: 0 1px 3px rgba(0,0,0,.07), 0 4px 14px rgba(0,0,0,.05);
+  --toast-bg: rgba(255,255,255,.95);
+  --overlay: rgba(0,0,0,.28);
+}
 
-/* ── Header ── */
-header {
-  display: flex; align-items: center; justify-content: space-between;
-  padding: 10px 20px; background: var(--surface);
-  border-bottom: 1px solid var(--border);
-  position: sticky; top: 0; z-index: 100; gap: 12px;
+:root { --radius: 12px; --radius-sm: 8px; }
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html { -webkit-font-smoothing: antialiased; }
+body {
+  background: var(--bg); color: var(--text);
+  font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  font-size: 14px; min-height: 100vh; font-variant-numeric: tabular-nums;
+  transition: background-color .25s, color .25s;
 }
-.brand { font-size: 16px; font-weight: 700; white-space: nowrap; }
-.brand em { color: var(--green); font-style: normal; }
-.tab-nav { display: flex; gap: 3px; flex: 1; justify-content: center; }
+::selection { background: var(--accent); color: #fff; }
+
+/* Тонкие скроллбары в духе macOS */
+::-webkit-scrollbar { width: 10px; height: 10px; }
+::-webkit-scrollbar-thumb { background: rgba(128,128,128,.38); border-radius: 6px; border: 3px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-thumb:hover { background: rgba(128,128,128,.6); border: 2px solid transparent; background-clip: content-box; }
+::-webkit-scrollbar-track { background: transparent; }
+
+/* ═══ Sidebar (в стиле Finder/System Settings) ═══ */
+.sidebar {
+  position: fixed; inset: 0 auto 0 0; width: 236px; z-index: 200;
+  display: flex; flex-direction: column; gap: 12px;
+  padding: 14px 12px;
+  background: var(--sidebar-bg);
+  backdrop-filter: blur(28px) saturate(1.7);
+  -webkit-backdrop-filter: blur(28px) saturate(1.7);
+  border-right: 1px solid var(--border);
+}
+.tl-row { display: flex; gap: 8px; padding: 2px 4px 4px; }
+.tl { width: 12px; height: 12px; border-radius: 50%; background: var(--c); box-shadow: inset 0 0 1.5px rgba(0,0,0,.3); }
+
+.brand { padding: 2px 8px 0; }
+.brand-name { font-size: 16px; font-weight: 700; letter-spacing: -.2px; }
+.brand-sub { font-size: 11px; color: var(--muted); margin-top: 1px; }
+
+.side-nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.nav-label { font-size: 11px; font-weight: 600; color: var(--muted); padding: 8px 10px 4px; }
 .tab-btn {
-  padding: 5px 16px; border-radius: 6px; border: 1px solid transparent;
-  background: none; color: var(--muted); cursor: pointer; font-size: 13px;
-  font-weight: 500; transition: all .15s;
+  display: flex; align-items: center; width: 100%;
+  padding: 6px 10px; border: none; border-radius: var(--radius-sm);
+  background: none; color: var(--text); cursor: pointer;
+  font-size: 13.5px; font-weight: 500; text-align: left;
+  font-family: inherit; transition: background .12s;
 }
-.tab-btn:hover { color: var(--text); background: var(--surface2); }
-.tab-btn.active { color: var(--text); background: var(--surface2); border-color: var(--border); }
-.hdr-right { display: flex; align-items: center; gap: 8px; }
-.status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); display: inline-block; transition: background .3s; }
-.status-dot.alive { background: var(--green); box-shadow: 0 0 5px var(--green); }
+.tab-btn:hover { background: var(--surface2); }
+.tab-btn.active { background: rgba(128,128,128,.22); }
+.nav-ico {
+  width: 23px; height: 23px; border-radius: 6.5px; margin-right: 9px; flex-shrink: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 12.5px; box-shadow: inset 0 0 1px rgba(0,0,0,.15);
+}
+
+.side-footer { display: flex; flex-direction: column; gap: 8px; padding-top: 10px; border-top: 1px solid var(--border); }
+.conn { display: flex; align-items: center; gap: 8px; padding: 0 6px; }
+.status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); flex-shrink: 0; transition: background .3s; }
+.status-dot.alive { background: var(--green); box-shadow: 0 0 6px var(--green); }
 .status-dot.dead  { background: var(--red); }
 #status-text { color: var(--muted); font-size: 12px; }
-
-/* ── Buttons ── */
-.btn {
-  padding: 5px 12px; border-radius: 6px; border: 1px solid var(--border);
-  cursor: pointer; font-size: 12px; font-weight: 500;
-  background: var(--surface2); color: var(--text); transition: all .15s; outline: none;
+.theme-btn {
+  width: 100%; padding: 6px 10px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface2);
+  color: var(--text); font-size: 12px; cursor: pointer; font-family: inherit;
+  transition: background .12s;
 }
-.btn:hover { border-color: var(--blue); color: var(--blue); }
-.btn.green { border-color: var(--accent); color: var(--green); }
-.btn.green:hover { background: var(--accent); color: #fff; }
-.btn.sm { padding: 3px 9px; font-size: 11px; }
-.btn.danger:hover { border-color: var(--red); color: var(--red); }
+.theme-btn:hover { background: var(--track); }
+
+/* ═══ Toolbar ═══ */
+.main-col { margin-left: 236px; min-height: 100vh; display: flex; flex-direction: column; }
+.toolbar {
+  position: sticky; top: 0; z-index: 100;
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 28px 12px;
+  background: var(--bg);
+  background: color-mix(in srgb, var(--bg) 76%, transparent);
+  backdrop-filter: blur(20px) saturate(1.6);
+  -webkit-backdrop-filter: blur(20px) saturate(1.6);
+  border-bottom: 1px solid var(--border);
+}
+.toolbar h1 { font-size: 22px; font-weight: 700; letter-spacing: -.4px; }
+.hdr-right { display: flex; align-items: center; gap: 8px; }
+
+/* ═══ Кнопки (macOS-пилюли) ═══ */
+.btn {
+  padding: 5px 13px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface2);
+  color: var(--text); cursor: pointer; font-size: 12.5px; font-weight: 500;
+  font-family: inherit; outline: none;
+  transition: filter .12s, background .12s, transform .06s;
+}
+.btn:hover { filter: brightness(1.18); }
+.btn:active { transform: scale(.96); }
+.btn.green { background: var(--green-tint); border-color: transparent; color: var(--green); }
+.btn.danger:hover { background: var(--red-tint); border-color: transparent; color: var(--red); }
+.btn.sm { padding: 3px 10px; font-size: 11.5px; border-radius: 7px; }
 .btn:disabled { opacity: .4; cursor: not-allowed; }
 
-/* ── Layout ── */
-main { padding: 16px 20px; max-width: 1400px; margin: 0 auto; }
+/* ═══ Layout ═══ */
+main { padding: 20px 28px 44px; max-width: 1320px; width: 100%; margin: 0 auto; }
 .tab-content { display: none; }
 .tab-content.active { display: block; }
 
-/* ── Cards ── */
-.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; margin-bottom: 16px; }
-.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
-.card-label { color: var(--muted); font-size: 11px; text-transform: uppercase; letter-spacing: .7px; margin-bottom: 6px; }
-.card-value { font-size: 30px; font-weight: 700; line-height: 1; }
+/* ═══ Карточки ═══ */
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 14px; margin-bottom: 16px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 15px 18px;
+  box-shadow: var(--card-shadow);
+}
+.card-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
+.card-label { color: var(--muted); font-size: 11.5px; text-transform: uppercase; letter-spacing: .6px; font-weight: 600; }
+.card-ico {
+  width: 30px; height: 30px; border-radius: 8.5px;
+  display: inline-flex; align-items: center; justify-content: center;
+  font-size: 15px; box-shadow: inset 0 0 1px rgba(0,0,0,.15);
+}
+.card-value { font-size: 29px; font-weight: 700; line-height: 1.05; letter-spacing: -.5px; }
 .card-sub { color: var(--muted); font-size: 12px; margin-top: 5px; }
-.mini-bar { height: 4px; background: var(--border); border-radius: 2px; margin-top: 10px; overflow: hidden; }
-.mini-bar-fill { height: 100%; border-radius: 2px; transition: width .6s, background .3s; }
+.mini-bar { height: 5px; background: var(--track); border-radius: 3px; margin-top: 11px; overflow: hidden; }
+.mini-bar-fill { height: 100%; border-radius: 3px; transition: width .6s, background .3s; }
 
-/* ── Charts ── */
-.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-bottom: 16px; }
+/* ═══ Charts ═══ */
+.chart-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 16px; }
 @media (max-width: 800px) { .chart-grid { grid-template-columns: 1fr; } }
-.chart-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px 18px; }
-.chart-card h3 { font-size: 12px; color: var(--muted); margin-bottom: 12px; font-weight: 500; }
+.chart-card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 16px 18px;
+  box-shadow: var(--card-shadow);
+}
+.chart-card h3 { font-size: 12.5px; color: var(--muted); margin-bottom: 12px; font-weight: 600; }
 .chart-wrap { position: relative; height: 140px; }
 
-/* ── Section ── */
-.section { margin-bottom: 16px; }
-.section-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; }
-.section-hdr h2 { font-size: 14px; font-weight: 600; }
-.section-hdr .actions { display: flex; gap: 6px; align-items: center; }
+/* ═══ Section ═══ */
+.section { margin-bottom: 18px; }
+.section-hdr { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; gap: 10px; flex-wrap: wrap; }
+.section-hdr h2 { font-size: 15.5px; font-weight: 700; letter-spacing: -.2px; }
+.section-hdr .actions { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 
-/* ── Tables ── */
-.table-wrap { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); overflow: auto; }
+/* ═══ Таблицы ═══ */
+.table-wrap {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); overflow: auto; box-shadow: var(--card-shadow);
+}
 table { width: 100%; border-collapse: collapse; font-size: 12.5px; }
 thead tr { border-bottom: 1px solid var(--border); }
-th { text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase;
-     letter-spacing: .5px; padding: 8px 10px; font-weight: 500; white-space: nowrap; }
-td { padding: 7px 10px; border-bottom: 1px solid var(--border); vertical-align: middle; }
-tr:last-child td { border-bottom: none; }
-tbody tr:hover td { background: var(--surface2); }
+th {
+  text-align: left; color: var(--muted); font-size: 11px; text-transform: uppercase;
+  letter-spacing: .5px; padding: 9px 12px; font-weight: 600; white-space: nowrap;
+  position: sticky; top: 0; z-index: 2;
+  background: var(--thead-bg);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+}
+td { padding: 7px 12px; border-bottom: 1px solid var(--border); vertical-align: middle; }
+tbody tr:last-child td { border-bottom: none; }
+tbody tr:hover td { background: var(--row-hover); }
 
-/* ── Log table (monospace) ── */
-.log-tbl { font-family: 'Consolas', 'SF Mono', monospace; }
-.log-tbl td { padding: 5px 8px; font-size: 11.5px; }
+/* ═══ Log table (monospace) ═══ */
+.log-tbl { font-family: 'SF Mono', ui-monospace, 'Cascadia Code', 'Consolas', monospace; }
+.log-tbl td { padding: 5px 10px; font-size: 11.5px; }
 .log-tbl .td-time { color: var(--muted); white-space: nowrap; }
 .log-tbl .td-url { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-tbl .td-ua  { max-width: 200px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td-body { max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .clickable { cursor: pointer; }
-.clickable:hover { color: var(--blue) !important; }
+.clickable:hover { color: var(--accent) !important; }
 
-/* ── Badges ── */
-.badge { display: inline-block; padding: 1px 7px; border-radius: 20px; font-size: 11px; font-weight: 600; }
-.badge.up   { background: rgba(63,185,80,.15); color: var(--green); }
-.badge.down { background: rgba(248,81,73,.15); color: var(--red); }
+/* ═══ Бейджи ═══ */
+.badge { display: inline-block; padding: 2px 8px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.badge.up   { background: var(--green-tint); color: var(--green); }
+.badge.down { background: var(--red-tint); color: var(--red); }
 
-.method { font-weight: 700; font-size: 11px; font-family: monospace; }
+.method { font-weight: 700; font-size: 11px; font-family: 'SF Mono', ui-monospace, monospace; }
 .m-GET    { color: var(--green); }
 .m-POST   { color: var(--blue); }
 .m-PUT    { color: var(--yellow); }
@@ -113,129 +237,261 @@ tbody tr:hover td { background: var(--surface2); }
 .m-HEAD   { color: var(--muted); }
 .m-OTHER  { color: var(--orange); }
 
-.status { font-weight: 700; font-family: monospace; }
+.status { font-weight: 700; font-family: 'SF Mono', ui-monospace, monospace; }
 .s-2 { color: var(--green); }
 .s-3 { color: var(--blue); }
 .s-4 { color: var(--yellow); }
 .s-5 { color: var(--red); }
 
 .level-error  { color: var(--red); font-weight: 700; }
-.level-crit   { color: #ff7b72; font-weight: 700; }
-.level-alert  { color: #ff7b72; font-weight: 700; }
-.level-emerg  { color: #ff7b72; font-weight: 700; }
+.level-crit   { color: var(--red); font-weight: 800; }
+.level-alert  { color: var(--red); font-weight: 800; }
+.level-emerg  { color: var(--red); font-weight: 800; }
 .level-warn   { color: var(--yellow); font-weight: 600; }
 .level-notice { color: var(--blue); }
 .level-info   { color: var(--muted); }
 .level-debug  { color: var(--muted); font-style: italic; }
 
-/* ── Resource bars (docker) ── */
-.res-bar-bg { width: 80px; height: 6px; background: var(--border); border-radius: 3px; display: inline-block; overflow: hidden; vertical-align: middle; }
+/* ═══ Resource bars (docker) ═══ */
+.res-bar-bg { width: 80px; height: 6px; background: var(--track); border-radius: 3px; display: inline-block; overflow: hidden; vertical-align: middle; }
 .res-bar-fill { height: 100%; border-radius: 3px; transition: width .5s, background .3s; }
 
-/* ── Disk bars ── */
-.disk-item { margin-bottom: 10px; }
-.disk-hdr { display: flex; justify-content: space-between; margin-bottom: 4px; font-size: 12px; }
+/* ═══ Disk bars ═══ */
+.disk-item { margin-bottom: 12px; }
+.disk-item:last-child { margin-bottom: 0; }
+.disk-hdr { display: flex; justify-content: space-between; margin-bottom: 5px; font-size: 12.5px; gap: 8px; }
 .disk-mount { font-weight: 600; }
 .disk-info { color: var(--muted); }
 
-/* ── Top-list bars ── */
-.top-bar-bg  { flex: 1; height: 5px; background: var(--border); border-radius: 3px; overflow: hidden; }
+/* ═══ Top-list bars ═══ */
+.top-bar-bg  { flex: 1; height: 6px; background: var(--track); border-radius: 3px; overflow: hidden; }
 .top-bar-fill { height: 100%; border-radius: 3px; transition: width .5s; }
 .top-row { display: flex; align-items: center; gap: 8px; padding: 4px 0; }
-.top-label { font-family: monospace; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.top-label { font-family: 'SF Mono', ui-monospace, monospace; font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .top-count { font-size: 12px; color: var(--text); text-align: right; min-width: 40px; }
 
-/* ── Log box ── */
+/* ═══ Log box (всегда тёмный, как Terminal) ═══ */
 .log-box {
-  background: #0d1117; border: 1px solid var(--border); border-radius: var(--radius);
-  padding: 10px 12px; font-family: 'Consolas', 'SF Mono', monospace; font-size: 11.5px;
-  max-height: 300px; overflow-y: auto; color: var(--muted); line-height: 1.6;
+  background: #171718; border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 12px 14px; font-family: 'SF Mono', ui-monospace, 'Cascadia Code', 'Consolas', monospace;
+  font-size: 11.5px; max-height: 300px; overflow-y: auto; color: #a9a9b0; line-height: 1.6;
+  box-shadow: var(--card-shadow);
 }
-.log-box .ll { white-space: pre-wrap; word-break: break-all; }
-.log-box .ll:hover { background: rgba(255,255,255,.03); color: var(--text); }
+.log-box .ll { white-space: pre-wrap; word-break: break-all; border-radius: 3px; }
+.log-box .ll:hover { background: rgba(255,255,255,.05); color: #f0f0f2; }
 
-/* ── Info banner ── */
+/* ═══ Info banner ═══ */
 .info-banner {
-  background: rgba(88,166,255,.07); border: 1px solid rgba(88,166,255,.2);
-  border-radius: var(--radius); padding: 10px 14px; font-size: 12px; color: var(--blue);
-  margin-bottom: 12px;
+  background: var(--blue-tint); border: none;
+  border-radius: var(--radius); padding: 11px 15px; font-size: 12.5px; color: var(--text);
+  margin-bottom: 14px; line-height: 1.55;
+}
+.info-banner code {
+  background: rgba(127,127,127,.18); padding: 1px 5px; border-radius: 5px;
+  font-family: 'SF Mono', ui-monospace, monospace; font-size: 11px;
 }
 
-/* ── Filter bar ── */
+/* ═══ Filter bar ═══ */
 .filter-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .filter-bar select, .filter-bar input {
-  background: var(--surface2); border: 1px solid var(--border); border-radius: 5px;
-  color: var(--text); padding: 4px 8px; font-size: 12px; outline: none;
+  background: var(--surface2); border: 1px solid var(--border); border-radius: var(--radius-sm);
+  color: var(--text); padding: 6px 10px; font-size: 12.5px; outline: none; font-family: inherit;
+  transition: border-color .12s, box-shadow .12s;
 }
-.filter-bar select:focus, .filter-bar input:focus { border-color: var(--blue); }
+.filter-bar select:focus, .filter-bar input:focus { border-color: var(--accent); box-shadow: 0 0 0 3.5px var(--accent-ring); }
 
-/* ── Modal ── */
+/* ═══ Modal (macOS sheet) ═══ */
 .modal-overlay {
-  position: fixed; inset: 0; background: rgba(0,0,0,.75);
+  position: fixed; inset: 0; background: var(--overlay);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
   z-index: 1000; display: none; align-items: center; justify-content: center;
 }
 .modal-overlay.open { display: flex; }
 .modal-box {
-  background: var(--surface); border: 1px solid var(--border); border-radius: 12px;
+  background: var(--surface-solid); border: 1px solid var(--border); border-radius: 16px;
   width: 90%; max-width: 860px; max-height: 82vh; display: flex; flex-direction: column;
+  box-shadow: 0 24px 70px rgba(0,0,0,.35);
 }
 .modal-hdr {
   display: flex; justify-content: space-between; align-items: center;
-  padding: 12px 18px; border-bottom: 1px solid var(--border);
+  padding: 13px 18px; border-bottom: 1px solid var(--border);
 }
-.modal-hdr h4 { font-size: 14px; font-weight: 600; }
-.modal-close { background: none; border: none; color: var(--muted); font-size: 18px; cursor: pointer; }
-.modal-close:hover { color: var(--text); }
-.modal-body { overflow: auto; padding: 14px 18px; font-family: 'Consolas', 'SF Mono', monospace;
+.modal-hdr h4 { font-size: 14.5px; font-weight: 700; }
+.modal-close {
+  width: 24px; height: 24px; border-radius: 50%; border: none;
+  background: var(--surface2); color: var(--muted); font-size: 13px; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+}
+.modal-close:hover { background: var(--track); color: var(--text); }
+.modal-body { overflow: auto; padding: 15px 18px; font-family: 'SF Mono', ui-monospace, 'Consolas', monospace;
   font-size: 12px; line-height: 1.7; color: var(--text); white-space: pre-wrap; word-break: break-all; }
 .modal-meta { padding: 10px 18px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
 
-/* ── Paused indicator ── */
-.paused-badge { display: inline-block; padding: 2px 8px; border-radius: 4px; font-size: 11px;
-  background: rgba(210,153,34,.15); color: var(--yellow); font-weight: 600; }
+/* ═══ Paused indicator ═══ */
+.paused-badge { display: inline-block; padding: 3px 9px; border-radius: 7px; font-size: 11px;
+  background: var(--yellow-tint); color: var(--yellow); font-weight: 600; }
 
-/* ── Auto-refresh countdown badge ── */
-.rb { font-family: monospace; font-size: 11px; color: var(--muted); min-width: 28px;
+/* ═══ Auto-refresh countdown badge ═══ */
+.rb { font-family: 'SF Mono', ui-monospace, monospace; font-size: 11px; color: var(--muted); min-width: 28px;
   display: inline-block; text-align: right; }
 
-/* ── Toast ── */
+/* ═══ Toast (пилюля снизу по центру) ═══ */
 #toast {
-  position: fixed; bottom: 20px; right: 20px;
-  background: var(--surface2); border: 1px solid var(--border); border-radius: 8px;
-  padding: 9px 14px; font-size: 13px; z-index: 999;
-  transform: translateY(60px); opacity: 0; transition: all .2s; max-width: 320px;
+  position: fixed; bottom: 24px; left: 50%;
+  background: var(--toast-bg); border: 1px solid var(--border); border-radius: 999px;
+  backdrop-filter: blur(20px); -webkit-backdrop-filter: blur(20px);
+  box-shadow: 0 10px 34px rgba(0,0,0,.25);
+  padding: 9px 18px; font-size: 13px; z-index: 999;
+  transform: translate(-50%, 80px); opacity: 0; transition: all .25s; max-width: 480px;
 }
-#toast.show { transform: translateY(0); opacity: 1; }
+#toast.show { transform: translate(-50%, 0); opacity: 1; }
 #toast.ok  { border-color: var(--green); color: var(--green); }
 #toast.err { border-color: var(--red); color: var(--red); }
 
-/* ── Two-column grid ── */
-.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+/* ═══ Two/three-column grids ═══ */
+.two-col { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 @media (max-width: 900px) { .two-col { grid-template-columns: 1fr; } }
-.three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 12px; }
+.three-col { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 14px; }
 @media (max-width: 1000px) { .three-col { grid-template-columns: 1fr 1fr; } }
 @media (max-width: 600px) { .three-col { grid-template-columns: 1fr; } }
+
+/* ═══ Files tab (Finder) ═══ */
+.breadcrumb { display: flex; align-items: center; gap: 1px; flex-wrap: wrap; min-width: 0; }
+.crumb { background: none; border: none; color: var(--accent); font-size: 13px; cursor: pointer; padding: 3px 5px; border-radius: 5px; font-family: inherit; }
+.crumb:hover { background: var(--surface2); }
+.crumb-sep { color: var(--muted); font-size: 12px; }
+.fs-quick { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.fs-chip { padding: 3px 11px; border-radius: 999px; border: 1px solid var(--border); background: var(--surface); color: var(--muted); font-size: 11.5px; cursor: pointer; font-family: inherit; transition: all .12s; }
+.fs-chip:hover { color: var(--text); background: var(--surface2); }
+.fs-name { display: inline-flex; align-items: center; gap: 8px; font-weight: 500; cursor: pointer; }
+.fs-name:hover { color: var(--accent); }
+.file-ico { width: 20px; text-align: center; flex-shrink: 0; }
+tr.fs-up td { color: var(--muted); }
+
+/* ═══ Services card (overview) ═══ */
+.svc-row { display: flex; align-items: center; gap: 10px; padding: 6px 0; border-bottom: 1px solid var(--border); }
+.svc-row:last-child { border-bottom: none; }
+.svc-name { font-family: 'SF Mono', ui-monospace, monospace; font-size: 12.5px; font-weight: 600; flex: 1; }
+
+/* ═══ File editor (окно документа) ═══ */
+.fs-editor-overlay {
+  position: fixed; inset: 0; background: var(--overlay);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+  z-index: 1050; display: none; align-items: center; justify-content: center;
+}
+.fs-editor-overlay.open { display: flex; }
+.fs-editor-box {
+  width: min(980px, 93%); height: 80vh;
+  background: var(--surface-solid); border: 1px solid var(--border);
+  border-radius: 14px; display: flex; flex-direction: column; overflow: hidden;
+  box-shadow: 0 24px 70px rgba(0,0,0,.35);
+}
+.fs-editor-hdr { display: flex; align-items: center; gap: 12px; padding: 10px 14px; border-bottom: 1px solid var(--border); }
+.fs-editor-title { flex: 1; font-weight: 600; font-size: 13.5px; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-editor-path {
+  padding: 6px 16px; font-size: 11px; color: var(--muted);
+  border-bottom: 1px solid var(--border); font-family: 'SF Mono', ui-monospace, monospace;
+}
+#fs-editor-text {
+  flex: 1; border: none; outline: none; resize: none; padding: 14px 16px;
+  background: var(--surface-solid); color: var(--text);
+  font-family: 'SF Mono', ui-monospace, 'Cascadia Code', Consolas, monospace;
+  font-size: 12.5px; line-height: 1.65;
+}
+#fs-editor-text[readonly] { color: var(--muted); }
+.fs-editor-meta { padding: 8px 16px; border-top: 1px solid var(--border); font-size: 11px; color: var(--muted); }
+.tl.click { cursor: pointer; }
+
+/* ═══ Prompt-диалог (имя файла/папки) ═══ */
+#fs-prompt { z-index: 1100; }
+.fs-prompt-box {
+  background: var(--surface-solid); border: 1px solid var(--border); border-radius: 14px;
+  width: 90%; max-width: 420px; padding: 18px; box-shadow: 0 24px 70px rgba(0,0,0,.35);
+}
+.fs-prompt-box h4 { font-size: 14px; font-weight: 700; margin-bottom: 12px; }
+.fs-prompt-box input {
+  width: 100%; padding: 8px 11px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface2); color: var(--text);
+  font-size: 13px; outline: none; font-family: inherit; margin-bottom: 14px;
+}
+.fs-prompt-box input:focus { border-color: var(--accent); box-shadow: 0 0 0 3.5px var(--accent-ring); }
+.fs-prompt-box .actions { display: flex; justify-content: flex-end; gap: 8px; }
+
+/* ═══ Backup tab ═══ */
+.bk-field { margin-bottom: 12px; }
+.bk-field label { display: block; font-size: 11.5px; color: var(--muted); margin-bottom: 4px; font-weight: 600; }
+.fs-prompt-box select, .bk-input {
+  width: 100%; padding: 8px 11px; border-radius: var(--radius-sm);
+  border: 1px solid var(--border); background: var(--surface2); color: var(--text);
+  font-size: 13px; outline: none; font-family: inherit;
+}
+.fs-prompt-box select:focus, .bk-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3.5px var(--accent-ring); }
+.bk-type-badge { display: inline-flex; align-items: center; gap: 5px; padding: 2px 9px; border-radius: 20px; font-size: 11px; font-weight: 600; }
+.bk-type-folder { background: var(--blue-tint); color: var(--blue); }
+.bk-type-postgres { background: rgba(191,90,242,.16); color: var(--purple); }
+
+/* ═══ Узкие экраны: сайдбар превращается в верхнюю панель ═══ */
+@media (max-width: 900px) {
+  .sidebar {
+    position: static; width: 100%; flex-direction: row; align-items: center;
+    flex-wrap: wrap; gap: 8px; padding: 10px 14px;
+    border-right: none; border-bottom: 1px solid var(--border);
+  }
+  .tl-row, .nav-label, .brand-sub { display: none; }
+  .brand { padding: 0; }
+  .side-nav { flex-direction: row; flex: 1; overflow-x: auto; gap: 4px; }
+  .side-nav .tab-btn { width: auto; white-space: nowrap; }
+  .side-footer { flex-direction: row; align-items: center; border-top: none; padding-top: 0; }
+  .theme-btn { width: auto; }
+  .main-col { margin-left: 0; }
+  main { padding: 16px 14px 40px; }
+  .toolbar { padding: 12px 14px 10px; }
+}
 </style>
 </head>
 <body>
 
-<!-- ═══════════════════ HEADER ═══════════════════ -->
-<header>
-  <div class="brand">⚡ <em>Monster</em> VPS</div>
+<!-- ═══════════════════ SIDEBAR ═══════════════════ -->
+<aside class="sidebar">
+  <div class="tl-row">
+    <span class="tl" style="--c:#ff5f57"></span>
+    <span class="tl" style="--c:#febc2e"></span>
+    <span class="tl" style="--c:#28c840"></span>
+  </div>
 
-  <nav class="tab-nav">
-    <button class="tab-btn active" onclick="switchTab('overview',this)">Обзор</button>
-    <button class="tab-btn" onclick="switchTab('nginx',this)">Nginx</button>
-    <button class="tab-btn" onclick="switchTab('docker',this)">Docker</button>
-    <button class="tab-btn" onclick="switchTab('http',this)">HTTP</button>
-    <button class="tab-btn" onclick="switchTab('disk',this)">Disk</button>
+  <div class="brand">
+    <div class="brand-name">⚡ Monster</div>
+    <div class="brand-sub">VPS Monitor</div>
+  </div>
+
+  <nav class="side-nav">
+    <div class="nav-label">Мониторинг</div>
+    <button class="tab-btn active" data-title="Обзор" onclick="switchTab('overview',this)"><span class="nav-ico" style="background:linear-gradient(135deg,#42a5f5,#0a84ff)">📊</span>Обзор</button>
+    <button class="tab-btn" data-title="Nginx" onclick="switchTab('nginx',this)"><span class="nav-ico" style="background:linear-gradient(135deg,#35c759,#1f9d3a)">🌐</span>Nginx</button>
+    <button class="tab-btn" data-title="Docker" onclick="switchTab('docker',this)"><span class="nav-ico" style="background:linear-gradient(135deg,#64d2ff,#0a84ff)">🐳</span>Docker</button>
+    <button class="tab-btn" data-title="HTTP" onclick="switchTab('http',this)"><span class="nav-ico" style="background:linear-gradient(135deg,#ffb340,#ff9f0a)">⚡</span>HTTP</button>
+    <button class="tab-btn" data-title="Диск" onclick="switchTab('disk',this)"><span class="nav-ico" style="background:linear-gradient(135deg,#cf8dff,#9e4edd)">💾</span>Диск</button>
+    <button class="tab-btn" data-title="Файлы" onclick="switchTab('files',this)"><span class="nav-ico" style="background:linear-gradient(135deg,#8e8e93,#636366)">📁</span>Файлы</button>
+    <button class="tab-btn" data-title="Бэкапы" onclick="switchTab('backup',this)"><span class="nav-ico" style="background:linear-gradient(135deg,#66d4cf,#30b0c7)">📦</span>Бэкапы</button>
   </nav>
 
+  <div class="side-footer">
+    <div class="conn">
+      <span class="status-dot" id="dot"></span>
+      <span id="status-text">Подключение...</span>
+    </div>
+    <button class="theme-btn" id="theme-btn" onclick="toggleTheme()"></button>
+  </div>
+</aside>
+
+<div class="main-col">
+
+<!-- ═══════════════════ TOOLBAR ═══════════════════ -->
+<header class="toolbar">
+  <h1 id="page-title">Обзор</h1>
   <div class="hdr-right">
-    <span class="status-dot" id="dot"></span>
-    <span id="status-text">Подключение...</span>
     <button class="btn" onclick="reloadNginx()">↺ Nginx</button>
-    <button class="btn green" onclick="cleanupLogs()">🧹 Логи</button>
+    <button class="btn green" onclick="cleanupLogs()">🧹 Очистка логов</button>
   </div>
 </header>
 
@@ -246,25 +502,37 @@ tbody tr:hover td { background: var(--surface2); }
 
   <div class="cards">
     <div class="card">
-      <div class="card-label">CPU</div>
+      <div class="card-head">
+        <span class="card-label">CPU</span>
+        <span class="card-ico" style="background:linear-gradient(135deg,#42a5f5,#0a84ff)">⚡</span>
+      </div>
       <div class="card-value" id="cpu-val">—</div>
       <div class="card-sub">нагрузка на процессор</div>
       <div class="mini-bar"><div class="mini-bar-fill" id="cpu-bar" style="width:0%"></div></div>
     </div>
     <div class="card">
-      <div class="card-label">RAM</div>
+      <div class="card-head">
+        <span class="card-label">RAM</span>
+        <span class="card-ico" style="background:linear-gradient(135deg,#cf8dff,#9e4edd)">🧠</span>
+      </div>
       <div class="card-value" id="ram-val">—</div>
       <div class="card-sub" id="ram-sub">—</div>
       <div class="mini-bar"><div class="mini-bar-fill" id="ram-bar" style="width:0%"></div></div>
     </div>
     <div class="card">
-      <div class="card-label">Nginx запросов</div>
+      <div class="card-head">
+        <span class="card-label">Nginx запросов</span>
+        <span class="card-ico" style="background:linear-gradient(135deg,#35c759,#1f9d3a)">🌐</span>
+      </div>
       <div class="card-value" id="req-val">—</div>
       <div class="card-sub">последние ~500 строк</div>
     </div>
     <div class="card">
-      <div class="card-label">Обновлено</div>
-      <div class="card-value" style="font-size:22px" id="time-val">—</div>
+      <div class="card-head">
+        <span class="card-label">Обновлено</span>
+        <span class="card-ico" style="background:linear-gradient(135deg,#ffb340,#ff9f0a)">🕐</span>
+      </div>
+      <div class="card-value" style="font-size:23px" id="time-val">—</div>
       <div class="card-sub">UTC</div>
     </div>
   </div>
@@ -280,7 +548,7 @@ tbody tr:hover td { background: var(--surface2); }
     </div>
   </div>
 
-  <div class="two-col">
+  <div class="three-col">
     <div class="chart-card">
       <h3>💾 Диск</h3>
       <div id="disk-overview">Загрузка...</div>
@@ -289,6 +557,18 @@ tbody tr:hover td { background: var(--surface2); }
       <h3>🌐 Top IP (последние 1000 строк)</h3>
       <div id="ip-overview">Загрузка...</div>
     </div>
+    <div class="chart-card">
+      <h3>🧠 Top процессы по RAM</h3>
+      <div id="procs-overview">Загрузка...</div>
+    </div>
+  </div>
+
+  <div class="chart-card" id="services-card" style="margin-top:14px;display:none">
+    <div class="section-hdr" style="margin-bottom:8px">
+      <h3>⚙️ Сервисы (systemd)</h3>
+      <button class="btn sm" onclick="loadServices()">↺</button>
+    </div>
+    <div id="services-list">—</div>
   </div>
 
 </div><!-- /overview -->
@@ -302,22 +582,24 @@ tbody tr:hover td { background: var(--surface2); }
 
     <div class="chart-card">
       <div class="section-hdr" style="margin-bottom:8px">
-        <h3 style="font-size:12px;color:var(--muted);font-weight:500">Статус-коды (5000 строк)</h3>
-        <button class="btn sm" onclick="loadNginxStats(); resetRefresher('nstats')">↺</button><span class="rb" id="rb-nstats"></span>
+        <h3 style="font-size:12px;color:var(--muted);font-weight:600">Статус-коды (5000 строк)</h3>
+        <div style="display:flex;align-items:center;gap:6px">
+          <button class="btn sm" onclick="loadNginxStats(); resetRefresher('nstats')">↺</button><span class="rb" id="rb-nstats"></span>
+        </div>
       </div>
       <div id="nginx-statuses">—</div>
     </div>
 
     <div class="chart-card">
       <div class="section-hdr" style="margin-bottom:8px">
-        <h3 style="font-size:12px;color:var(--muted);font-weight:500">Top IP</h3>
+        <h3 style="font-size:12px;color:var(--muted);font-weight:600">Top IP</h3>
       </div>
       <div id="nginx-top-ips">—</div>
     </div>
 
     <div class="chart-card">
       <div class="section-hdr" style="margin-bottom:8px">
-        <h3 style="font-size:12px;color:var(--muted);font-weight:500">Top URL</h3>
+        <h3 style="font-size:12px;color:var(--muted);font-weight:600">Top URL</h3>
       </div>
       <div id="nginx-top-urls">—</div>
     </div>
@@ -333,7 +615,7 @@ tbody tr:hover td { background: var(--surface2); }
         <button class="btn sm" onclick="loadAccessLog(); resetRefresher('access')">↺ Обновить</button><span class="rb" id="rb-access"></span>
       </div>
     </div>
-    <div class="table-wrap">
+    <div class="table-wrap" style="max-height:460px">
       <table class="log-tbl">
         <thead><tr>
           <th>Время</th><th>Метод</th><th>Статус</th><th>URL</th>
@@ -353,7 +635,7 @@ tbody tr:hover td { background: var(--surface2); }
         <button class="btn sm" onclick="loadErrorLog(); resetRefresher('errors')">↺ Обновить</button><span class="rb" id="rb-errors"></span>
       </div>
     </div>
-    <div class="table-wrap">
+    <div class="table-wrap" style="max-height:460px">
       <table class="log-tbl">
         <thead><tr>
           <th>Время</th><th>Уровень</th><th>PID</th><th>Сообщение</th>
@@ -393,7 +675,7 @@ tbody tr:hover td { background: var(--surface2); }
   <!-- Container log viewer -->
   <div class="section" id="docker-log-section" style="display:none">
     <div class="section-hdr">
-      <h2>📜 Логи: <span id="docker-log-name" style="color:var(--blue)"></span></h2>
+      <h2>📜 Логи: <span id="docker-log-name" style="color:var(--accent)"></span></h2>
       <div class="actions">
         <button class="btn sm" onclick="refreshContainerLog(); resetRefresher('clog')">↺</button><span class="rb" id="rb-clog"></span>
         <button class="btn sm danger" onclick="closeContainerLog()">✕</button>
@@ -438,7 +720,7 @@ tbody tr:hover td { background: var(--surface2); }
     </div>
   </div>
 
-  <div class="table-wrap" style="max-height: calc(100vh - 260px); overflow-y: auto" id="http-table-wrap">
+  <div class="table-wrap" style="max-height: calc(100vh - 250px); overflow-y: auto" id="http-table-wrap">
     <table class="log-tbl">
       <thead><tr>
         <th>Время</th><th>Метод</th><th>IP</th><th>URL</th>
@@ -462,7 +744,9 @@ tbody tr:hover td { background: var(--surface2); }
     <div class="section">
       <div class="section-hdr">
         <h2>💾 Разделы</h2>
-        <button class="btn sm" onclick="loadDiskDetails(); resetRefresher('disk')">↺</button><span class="rb" id="rb-disk"></span>
+        <div class="actions">
+          <button class="btn sm" onclick="loadDiskDetails(); resetRefresher('disk')">↺</button><span class="rb" id="rb-disk"></span>
+        </div>
       </div>
       <div class="chart-card">
         <div id="disk-partitions">Загрузка...</div>
@@ -492,7 +776,97 @@ tbody tr:hover td { background: var(--surface2); }
 
 </div><!-- /disk -->
 
+<!-- ═══════════════════ TAB: FILES ═══════════════════ -->
+<div id="tab-files" class="tab-content">
+
+  <div class="section-hdr" style="margin-bottom:10px">
+    <div class="breadcrumb" id="fs-breadcrumb"></div>
+    <div class="actions">
+      <button class="btn sm" onclick="fsNewFile()">📄 Файл</button>
+      <button class="btn sm" onclick="fsNewDir()">📁 Папка</button>
+      <button class="btn sm" onclick="loadFs(fsPath); resetRefresher('fs')">↺ Обновить</button><span class="rb" id="rb-fs"></span>
+    </div>
+  </div>
+
+  <div class="fs-quick">
+    <button class="fs-chip" onclick="loadFs('/')">/</button>
+    <button class="fs-chip" onclick="loadFs('/etc/nginx')">/etc/nginx</button>
+    <button class="fs-chip" onclick="loadFs('/var/log')">/var/log</button>
+    <button class="fs-chip" onclick="loadFs('/var/www')">/var/www</button>
+    <button class="fs-chip" onclick="loadFs('/root')">/root</button>
+    <button class="fs-chip" onclick="loadFs('/tmp')">/tmp</button>
+    <button class="fs-chip" onclick="loadFs('/etc/systemd/system')">systemd</button>
+  </div>
+
+  <div class="table-wrap" style="max-height:calc(100vh - 265px)">
+    <table>
+      <thead><tr>
+        <th>Имя</th><th>Размер</th><th>Изменён</th><th>Права</th><th style="width:96px">Действия</th>
+      </tr></thead>
+      <tbody id="fs-tbody"><tr><td colspan="5" style="color:var(--muted);padding:14px">Загрузка...</td></tr></tbody>
+    </table>
+  </div>
+  <div style="color:var(--muted);font-size:11.5px;margin-top:8px">
+    Клик по имени или двойной клик по строке — открыть. В редакторе: Ctrl+S — сохранить, Esc — закрыть.
+  </div>
+
+</div><!-- /files -->
+
+
+<!-- ═══════════════════ TAB: BACKUP ═══════════════════ -->
+<div id="tab-backup" class="tab-content">
+
+  <!-- Куда сохранять -->
+  <div class="chart-card" style="margin-bottom:14px">
+    <div class="section-hdr" style="margin-bottom:8px">
+      <h3>📂 Куда сохранять бэкапы</h3>
+    </div>
+    <div style="display:flex;gap:8px">
+      <input id="bk-dest" class="bk-input" style="flex:1" placeholder="/root/backups" spellcheck="false">
+      <button class="btn sm green" onclick="bkSaveDest()">💾 Сохранить</button>
+    </div>
+  </div>
+
+  <!-- Задачи -->
+  <div class="section">
+    <div class="section-hdr">
+      <h2>🎯 Задачи резервирования</h2>
+      <div class="actions">
+        <button class="btn sm" onclick="bkOpenForm('folder')">📁 Папку</button>
+        <button class="btn sm" onclick="bkOpenForm('postgres')">🐘 Postgres</button>
+        <button class="btn sm green" onclick="bkRunAll()">▶ Бекап всех</button>
+        <button class="btn sm" onclick="loadBackup(); resetRefresher('bk')">↺ Обновить</button><span class="rb" id="rb-bk"></span>
+      </div>
+    </div>
+    <div class="table-wrap">
+      <table>
+        <thead><tr>
+          <th>Название</th><th>Тип</th><th>Источник</th><th style="width:120px">Действия</th>
+        </tr></thead>
+        <tbody id="bk-items-tbody"><tr><td colspan="4" style="color:var(--muted);padding:14px">Загрузка...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- Готовые файлы -->
+  <div class="section">
+    <div class="section-hdr">
+      <h2>📦 Готовые бэкапы <span id="bk-dest-label" style="color:var(--muted);font-size:12px;font-weight:400"></span></h2>
+    </div>
+    <div class="table-wrap" style="max-height:380px">
+      <table>
+        <thead><tr>
+          <th>Файл</th><th>Размер</th><th>Дата</th><th style="width:70px"></th>
+        </tr></thead>
+        <tbody id="bk-files-tbody"><tr><td colspan="4" style="color:var(--muted);padding:14px">Загрузка...</td></tr></tbody>
+      </table>
+    </div>
+  </div>
+
+</div><!-- /backup -->
+
 </main><!-- /main -->
+</div><!-- /main-col -->
 
 
 <!-- ═══════════════════ MODAL ═══════════════════ -->
@@ -504,6 +878,72 @@ tbody tr:hover td { background: var(--surface2); }
     </div>
     <div class="modal-body" id="modal-body"></div>
     <div class="modal-meta" id="modal-meta"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════ FILE EDITOR ═══════════════════ -->
+<div id="fs-editor" class="fs-editor-overlay">
+  <div class="fs-editor-box">
+    <div class="fs-editor-hdr">
+      <div class="tl-row" style="padding:0">
+        <span class="tl click" style="--c:#ff5f57" title="Закрыть (Esc)" onclick="fsCloseEditor()"></span>
+        <span class="tl" style="--c:#febc2e"></span>
+        <span class="tl" style="--c:#28c840"></span>
+      </div>
+      <div class="fs-editor-title" id="fs-editor-title">—</div>
+      <div style="display:flex;gap:6px">
+        <button class="btn sm danger" onclick="fsDeleteCurrent()">🗑 Удалить</button>
+        <button class="btn sm green" id="fs-save-btn" onclick="fsSave()">💾 Сохранить</button>
+      </div>
+    </div>
+    <div class="fs-editor-path" id="fs-editor-path"></div>
+    <textarea id="fs-editor-text" spellcheck="false"></textarea>
+    <div class="fs-editor-meta" id="fs-editor-meta"></div>
+  </div>
+</div>
+
+<!-- ═══════════════════ PROMPT (имя файла/папки) ═══════════════════ -->
+<div id="fs-prompt" class="modal-overlay">
+  <div class="fs-prompt-box">
+    <h4 id="fs-prompt-title"></h4>
+    <input id="fs-prompt-input" maxlength="255" spellcheck="false" autocomplete="off">
+    <div class="actions">
+      <button class="btn sm" onclick="fsPromptCancel()">Отмена</button>
+      <button class="btn sm green" id="fs-prompt-ok" onclick="fsPromptOk()">OK</button>
+    </div>
+  </div>
+</div>
+
+<!-- ═══════════════════ BACKUP FORM (новая задача) ═══════════════════ -->
+<div id="bk-form" class="modal-overlay">
+  <div class="fs-prompt-box" style="max-width:460px">
+    <h4 id="bk-form-title">Добавить папку</h4>
+    <div class="bk-field">
+      <label>Название бекапа (пойдёт в имя файла)</label>
+      <input id="bk-f-name" placeholder="nginx010126" maxlength="60" spellcheck="false" autocomplete="off">
+    </div>
+    <div class="bk-field" id="bk-f-path-wrap">
+      <label>Путь к папке на сервере</label>
+      <input id="bk-f-path" placeholder="/etc/nginx" spellcheck="false" autocomplete="off">
+    </div>
+    <div id="bk-f-pg-wrap" style="display:none">
+      <div class="bk-field">
+        <label>Контейнер</label>
+        <select id="bk-f-container"></select>
+      </div>
+      <div class="bk-field">
+        <label>База данных</label>
+        <input id="bk-f-db" placeholder="mydb" spellcheck="false" autocomplete="off">
+      </div>
+      <div class="bk-field">
+        <label>Пользователь БД</label>
+        <input id="bk-f-dbuser" placeholder="postgres" spellcheck="false" autocomplete="off">
+      </div>
+    </div>
+    <div class="actions">
+      <button class="btn sm" onclick="bkCloseForm()">Отмена</button>
+      <button class="btn sm green" onclick="bkSubmitForm()">Добавить</button>
+    </div>
   </div>
 </div>
 
@@ -553,6 +993,21 @@ function toast(msg, type = '') {
 }
 
 // ════════════════════════════════════════════════════════════
+//  THEME (light / dark)
+// ════════════════════════════════════════════════════════════
+
+function toggleTheme() {
+  const next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+  document.documentElement.dataset.theme = next;
+  try { localStorage.setItem('monster-theme', next); } catch (_) {}
+  updateThemeBtn();
+}
+function updateThemeBtn() {
+  const b = document.getElementById('theme-btn');
+  if (b) b.textContent = document.documentElement.dataset.theme === 'light' ? '🌙 Тёмная тема' : '☀️ Светлая тема';
+}
+
+// ════════════════════════════════════════════════════════════
 //  MODAL
 // ════════════════════════════════════════════════════════════
 
@@ -567,7 +1022,13 @@ function closeModal(e) {
     document.getElementById('modal').classList.remove('open');
   }
 }
-document.addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(e); e.stopPropagation && false; });
+document.addEventListener('keydown', e => {
+  if (e.key !== 'Escape') return;
+  if (document.getElementById('bk-form').classList.contains('open')) { bkCloseForm(); return; }
+  if (document.getElementById('fs-prompt').classList.contains('open')) { fsPromptCancel(); return; }
+  if (document.getElementById('fs-editor').classList.contains('open')) { fsCloseEditor(); return; }
+  closeModal(e);
+});
 
 
 // ════════════════════════════════════════════════════════════
@@ -580,6 +1041,7 @@ function switchTab(name, btn) {
   document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
   document.getElementById('tab-' + name).classList.add('active');
   btn.classList.add('active');
+  document.getElementById('page-title').textContent = btn.dataset.title || btn.textContent.trim();
 
   if (!tabLoaded[name]) {
     tabLoaded[name] = true;
@@ -600,6 +1062,14 @@ function switchTab(name, btn) {
     if (name === 'disk') {
       loadDiskDetails();
       startRefresher('disk', loadDiskDetails, 60);
+    }
+    if (name === 'files') {
+      loadFs('/');
+      startRefresher('fs', () => loadFs(fsPath, true), 60);
+    }
+    if (name === 'backup') {
+      loadBackup();
+      startRefresher('bk', loadBackup, 60);
     }
   }
 }
@@ -710,6 +1180,17 @@ function applyStats(d) {
         <span class="top-label" style="width:130px">${esc(ip.ip)}</span>
         <div class="top-bar-bg"><div class="top-bar-fill" style="width:${Math.round(ip.count/max*100)}%;background:var(--blue)"></div></div>
         <span class="top-count">${ip.count}</span>
+      </div>`).join('');
+  }
+
+  // Top процессы по RAM
+  if (d.top_procs?.length) {
+    const pmax = d.top_procs[0].rss_kb || 1;
+    document.getElementById('procs-overview').innerHTML = d.top_procs.map(p => `
+      <div class="top-row">
+        <span class="top-label" style="width:140px" title="${escq(p.name)} (pid ${p.pid})">${esc(p.name)}</span>
+        <div class="top-bar-bg"><div class="top-bar-fill" style="width:${Math.round(p.rss_kb/pmax*100)}%;background:var(--purple)"></div></div>
+        <span class="top-count" style="min-width:64px">${fmtBytes(p.rss_kb*1024)}</span>
       </div>`).join('');
   }
 }
@@ -1064,7 +1545,7 @@ async function loadDiskDetails() {
     document.getElementById('disk-top-dirs').innerHTML = data.top_dirs.length
       ? data.top_dirs.map(d => `
           <div class="top-row" style="margin-bottom:4px">
-            <span class="top-label" style="width:55px;flex-shrink:0;color:var(--blue);font-weight:600">${esc(d.size)}</span>
+            <span class="top-label" style="width:55px;flex-shrink:0;color:var(--accent);font-weight:600">${esc(d.size)}</span>
             <span class="top-label" style="flex:1">${esc(d.path)}</span>
           </div>`).join('')
       : '<span style="color:var(--muted)">Нет данных</span>';
@@ -1142,6 +1623,484 @@ async function cleanupLogs() {
 
 
 // ════════════════════════════════════════════════════════════
+//  SERVICES (overview)
+// ════════════════════════════════════════════════════════════
+
+async function loadServices() {
+  try {
+    const data = await (await fetch('/api/services/status')).json();
+    const card = document.getElementById('services-card');
+    if (!data.length) { card.style.display = 'none'; return; }
+    card.style.display = 'block';
+    document.getElementById('services-list').innerHTML = data.map(s => `
+      <div class="svc-row">
+        <span class="svc-name">${esc(s.name)}</span>
+        <span class="badge ${s.status === 'active' ? 'up' : 'down'}">${esc(s.status)}</span>
+        <button class="btn sm" data-svc="${escq(s.name)}">↺ restart</button>
+      </div>`).join('');
+    document.querySelectorAll('#services-list [data-svc]').forEach(b =>
+      b.onclick = () => serviceAction(b.dataset.svc));
+  } catch(_) {}
+}
+
+async function serviceAction(name) {
+  toast(`restart ${name}...`, '');
+  try {
+    const res = await fetch(`/api/service/${encodeURIComponent(name)}/restart`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка', 'err'); return; }
+    toast(`✓ ${name} перезапущен`, 'ok');
+    setTimeout(loadServices, 1500);
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+
+// ════════════════════════════════════════════════════════════
+//  FILES TAB — файловый менеджер (SFTP)
+// ════════════════════════════════════════════════════════════
+
+let fsPath = '/';
+let fsCurrentFile = null;   // { path, name }
+let _fsPromptCb = null;
+
+/** esc() + экранирование кавычек для вставки в HTML-атрибуты. */
+function escq(s) { return esc(s).replace(/"/g, '&quot;'); }
+function fsJoin(dir, name) { return (dir === '/' ? '' : dir) + '/' + name; }
+function fsParent() {
+  const parts = fsPath.split('/').filter(Boolean);
+  parts.pop();
+  return '/' + parts.join('/');
+}
+
+function fsIcon(name, isDir) {
+  if (isDir) return '📁';
+  const ext = name.includes('.') ? name.split('.').pop().toLowerCase() : '';
+  const map = {
+    py:'🐍', js:'📜', ts:'📜', json:'⚙️', yml:'⚙️', yaml:'⚙️', conf:'⚙️',
+    cfg:'⚙️', ini:'⚙️', env:'🔒', log:'📝', txt:'📝', md:'📝', sh:'⚡',
+    sql:'🗄', db:'🗄', zip:'📦', gz:'📦', tar:'📦', rar:'📦', '7z':'📦',
+    jpg:'🖼', jpeg:'🖼', png:'🖼', gif:'🖼', svg:'🖼', webp:'🖼', ico:'🖼',
+    html:'🌐', htm:'🌐', css:'🎨', pdf:'📕', key:'🔑', pem:'🔑', pub:'🔑',
+    crt:'🔑', sock:'🔌', lock:'🔒',
+  };
+  return map[ext] || '📄';
+}
+
+async function loadFs(path = fsPath, silent = false) {
+  try {
+    const res = await fetch('/api/fs/list?path=' + encodeURIComponent(path));
+    const data = await res.json();
+    if (!res.ok) {
+      document.getElementById('fs-tbody').innerHTML =
+        `<tr><td colspan="5" style="color:var(--red);padding:14px">${esc(data.detail || 'Ошибка')}</td></tr>`;
+      if (!silent) toast(data.detail || 'Ошибка доступа', 'err');
+      return;
+    }
+    fsPath = data.path;
+    renderFsBreadcrumb();
+    renderFsRows(data.items);
+  } catch(e) { if (!silent) toast('Ошибка FS: ' + e.message, 'err'); }
+}
+
+function renderFsBreadcrumb() {
+  const parts = fsPath.split('/').filter(Boolean);
+  let html = `<button class="crumb" data-path="/" title="Корень">🏠 /</button>`;
+  let acc = '';
+  parts.forEach(p => {
+    acc += '/' + p;
+    html += `<span class="crumb-sep">›</span><button class="crumb" data-path="${escq(acc)}">${esc(p)}</button>`;
+  });
+  const el = document.getElementById('fs-breadcrumb');
+  el.innerHTML = html;
+  el.querySelectorAll('.crumb').forEach(b => b.onclick = () => loadFs(b.dataset.path));
+}
+
+function renderFsRows(items) {
+  const tb = document.getElementById('fs-tbody');
+  const rows = [];
+  if (fsPath !== '/') {
+    rows.push(`<tr class="fs-up" data-path="${escq(fsParent())}" data-dir="1">
+      <td colspan="5"><span class="fs-name"><span class="file-ico">↩️</span>..</span></td></tr>`);
+  }
+  rows.push(...items.map(it => `
+    <tr data-path="${escq(fsJoin(fsPath, it.name))}" data-name="${escq(it.name)}" data-dir="${it.is_dir ? 1 : 0}">
+      <td><span class="fs-name"><span class="file-ico">${fsIcon(it.name, it.is_dir)}</span>${esc(it.name)}</span></td>
+      <td style="color:var(--muted)">${it.is_dir ? '—' : fmtBytes(it.size)}</td>
+      <td style="color:var(--muted);white-space:nowrap">${esc(it.mtime)}</td>
+      <td style="color:var(--muted);font-family:monospace;font-size:11px">${esc(it.perms)}</td>
+      <td><div style="display:flex;gap:4px">
+        <button class="btn sm fs-ren" title="Переименовать">✏️</button>
+        <button class="btn sm danger fs-del" title="Удалить">🗑</button>
+      </div></td>
+    </tr>`));
+  if (!items.length) {
+    rows.push('<tr><td colspan="5" style="color:var(--muted);padding:14px">Пустая папка</td></tr>');
+  }
+  tb.innerHTML = rows.join('');
+
+  // Обработчики через data-атрибуты: имена файлов могут содержать кавычки
+  tb.querySelectorAll('tr[data-path]').forEach(tr => {
+    const p = tr.dataset.path;
+    const isDir = tr.dataset.dir === '1';
+    const open = () => isDir ? loadFs(p) : fsOpen(p);
+    tr.ondblclick = open;
+    const nm = tr.querySelector('.fs-name');
+    if (nm) nm.onclick = open;
+    const ren = tr.querySelector('.fs-ren');
+    if (ren) ren.onclick = e => { e.stopPropagation(); fsAskRename(p, tr.dataset.name); };
+    const del = tr.querySelector('.fs-del');
+    if (del) del.onclick = e => { e.stopPropagation(); fsAskDelete(p, tr.dataset.name, isDir); };
+  });
+}
+
+// ── Редактор ──
+
+async function fsOpen(path) {
+  toast('Открываю...', '');
+  try {
+    const res = await fetch('/api/fs/read?path=' + encodeURIComponent(path));
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка чтения', 'err'); return; }
+    fsCurrentFile = { path: data.path, name: data.path.split('/').pop() };
+    document.getElementById('fs-editor-title').textContent = fsCurrentFile.name;
+    document.getElementById('fs-editor-path').textContent = data.path;
+    const ta = document.getElementById('fs-editor-text');
+    ta.value = data.content;
+    ta.readOnly = !!data.binary;
+    document.getElementById('fs-save-btn').disabled = !!data.binary;
+    let meta = fmtBytes(data.size);
+    if (data.truncated) meta += ' · показан первый 1 МБ';
+    if (data.binary) meta += ' · бинарный файл (только чтение)';
+    document.getElementById('fs-editor-meta').textContent = meta;
+    document.getElementById('fs-editor').classList.add('open');
+    ta.focus();
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+async function fsSave() {
+  if (!fsCurrentFile) return;
+  try {
+    const res = await fetch('/api/fs/write', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: fsCurrentFile.path, content: document.getElementById('fs-editor-text').value }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка сохранения', 'err'); return; }
+    toast('✓ Сохранено: ' + fsCurrentFile.name, 'ok');
+    document.getElementById('fs-editor-meta').textContent = fmtBytes(data.size) + ' · сохранено ' + new Date().toLocaleTimeString('ru-RU');
+    loadFs(fsPath, true);
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+function fsCloseEditor() {
+  document.getElementById('fs-editor').classList.remove('open');
+  fsCurrentFile = null;
+}
+
+async function fsDeleteCurrent() {
+  if (!fsCurrentFile) return;
+  const { path, name } = fsCurrentFile;
+  if (!confirm(`Удалить файл «${name}»?`)) return;
+  fsCloseEditor();
+  await fsDoDelete(path, name, false);
+}
+
+// ── Создание / переименование / удаление ──
+
+async function fsDoDelete(path, name, isDir) {
+  try {
+    const res = await fetch('/api/fs/delete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path, is_dir: isDir }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка удаления', 'err'); return; }
+    toast('✓ Удалено: ' + name, 'ok');
+    loadFs(fsPath, true);
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+function fsAskDelete(path, name, isDir) {
+  if (!confirm(`Удалить ${isDir ? 'папку' : 'файл'} «${name}»${isDir ? ' со всем содержимым' : ''}?`)) return;
+  fsDoDelete(path, name, isDir);
+}
+
+function fsNewFile() {
+  fsPrompt('Новый файл в ' + fsPath, 'Создать', '', async name => {
+    if (name.includes('/')) { toast('Имя не должно содержать /', 'err'); return; }
+    const res = await fetch('/api/fs/write', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: fsJoin(fsPath, name), content: '' }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка создания', 'err'); return; }
+    toast('✓ Файл создан: ' + name, 'ok');
+    loadFs(fsPath, true);
+  });
+}
+
+function fsNewDir() {
+  fsPrompt('Новая папка в ' + fsPath, 'Создать', '', async name => {
+    if (name.includes('/')) { toast('Имя не должно содержать /', 'err'); return; }
+    const res = await fetch('/api/fs/mkdir', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ path: fsJoin(fsPath, name) }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка создания', 'err'); return; }
+    toast('✓ Папка создана: ' + name, 'ok');
+    loadFs(fsPath, true);
+  });
+}
+
+function fsAskRename(path, oldName) {
+  fsPrompt('Переименовать «' + oldName + '»', 'Переименовать', oldName, async name => {
+    if (name === oldName) return;
+    if (name.includes('/')) { toast('Имя не должно содержать /', 'err'); return; }
+    const res = await fetch('/api/fs/rename', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ old_path: path, new_path: fsJoin(fsPath, name) }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка переименования', 'err'); return; }
+    toast('✓ Переименовано: ' + name, 'ok');
+    loadFs(fsPath, true);
+  });
+}
+
+// ── Prompt-диалог ──
+
+function fsPrompt(title, okLabel, initial, cb) {
+  document.getElementById('fs-prompt-title').textContent = title;
+  document.getElementById('fs-prompt-ok').textContent = okLabel;
+  const inp = document.getElementById('fs-prompt-input');
+  inp.value = initial || '';
+  _fsPromptCb = cb;
+  document.getElementById('fs-prompt').classList.add('open');
+  setTimeout(() => { inp.focus(); inp.select(); }, 50);
+}
+function fsPromptOk() {
+  const v = document.getElementById('fs-prompt-input').value.trim();
+  if (!v) return;
+  document.getElementById('fs-prompt').classList.remove('open');
+  const cb = _fsPromptCb;
+  _fsPromptCb = null;
+  if (cb) cb(v);
+}
+function fsPromptCancel() {
+  document.getElementById('fs-prompt').classList.remove('open');
+  _fsPromptCb = null;
+}
+
+
+// ════════════════════════════════════════════════════════════
+//  BACKUP TAB — резервное копирование
+// ════════════════════════════════════════════════════════════
+
+let bkFormType = 'folder';
+
+async function loadBackup() {
+  try {
+    const [cfg, filesData] = await Promise.all([
+      fetch('/api/backup/config').then(r => r.json()),
+      fetch('/api/backup/files').then(r => r.json()).catch(() => ({ files: [] })),
+    ]);
+    document.getElementById('bk-dest').value = cfg.dest_dir;
+    document.getElementById('bk-dest-label').textContent = '→ ' + (filesData.dest || cfg.dest_dir);
+    renderBkItems(cfg.items || []);
+    renderBkFiles(filesData.files || []);
+  } catch(e) { toast('Ошибка backup: ' + e.message, 'err'); }
+}
+
+function renderBkItems(items) {
+  const tb = document.getElementById('bk-items-tbody');
+  if (!items.length) {
+    tb.innerHTML = '<tr><td colspan="4" style="color:var(--muted);padding:14px">Задач нет — добавьте папку или Postgres-контейнер</td></tr>';
+    return;
+  }
+  tb.innerHTML = items.map(it => `
+    <tr data-name="${escq(it.name)}">
+      <td style="font-weight:600">${esc(it.name)}</td>
+      <td>${it.type === 'folder'
+        ? '<span class="bk-type-badge bk-type-folder">📁 Папка</span>'
+        : '<span class="bk-type-badge bk-type-postgres">🐘 Postgres</span>'}</td>
+      <td style="color:var(--muted);font-family:monospace;font-size:11.5px">${esc(
+        it.type === 'folder' ? it.path : `${it.container} → ${it.db} (user ${it.db_user || 'postgres'})`)}</td>
+      <td><div style="display:flex;gap:4px">
+        <button class="btn sm green bk-run" title="Сделать бекап">▶</button>
+        <button class="btn sm danger bk-del" title="Удалить задачу">🗑</button>
+      </div></td>
+    </tr>`).join('');
+  tb.querySelectorAll('tr[data-name]').forEach(tr => {
+    const n = tr.dataset.name;
+    tr.querySelector('.bk-run').onclick = () => bkRun(n);
+    tr.querySelector('.bk-del').onclick = () => bkDeleteItem(n);
+  });
+}
+
+function renderBkFiles(files) {
+  const tb = document.getElementById('bk-files-tbody');
+  if (!files.length) {
+    tb.innerHTML = '<tr><td colspan="4" style="color:var(--muted);padding:14px">Бекапов пока нет</td></tr>';
+    return;
+  }
+  tb.innerHTML = files.map(f => `
+    <tr data-name="${escq(f.name)}">
+      <td style="font-family:monospace;font-size:11.5px">${esc(f.name)}</td>
+      <td style="color:var(--muted)">${fmtBytes(f.size)}</td>
+      <td style="color:var(--muted);white-space:nowrap">${esc(f.mtime)}</td>
+      <td><button class="btn sm danger bk-fdel" title="Удалить файл">🗑</button></td>
+    </tr>`).join('');
+  tb.querySelectorAll('tr[data-name]').forEach(tr => {
+    tr.querySelector('.bk-fdel').onclick = () => bkDeleteFile(tr.dataset.name);
+  });
+}
+
+async function bkSaveDest() {
+  const dest = document.getElementById('bk-dest').value.trim();
+  if (!dest) { toast('Укажите путь', 'err'); return; }
+  try {
+    const res = await fetch('/api/backup/dest', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ dest_dir: dest }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка', 'err'); return; }
+    toast('✓ Папка назначения: ' + data.dest_dir, 'ok');
+    loadBackup();
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+// ── Форма добавления задачи ──
+
+async function bkOpenForm(type) {
+  bkFormType = type;
+  document.getElementById('bk-form-title').textContent =
+    type === 'folder' ? '📁 Бекап папки' : '🐘 Бекап Postgres';
+  document.getElementById('bk-f-path-wrap').style.display = type === 'folder' ? 'block' : 'none';
+  document.getElementById('bk-f-pg-wrap').style.display = type === 'postgres' ? 'block' : 'none';
+  document.getElementById('bk-f-name').value = '';
+  document.getElementById('bk-f-path').value = '';
+  document.getElementById('bk-f-db').value = '';
+  document.getElementById('bk-f-dbuser').value = '';
+  if (type === 'postgres') {
+    // подтягиваем список контейнеров
+    const sel = document.getElementById('bk-f-container');
+    sel.innerHTML = '<option value="">Загрузка...</option>';
+    try {
+      const containers = await (await fetch('/api/docker')).json();
+      sel.innerHTML = containers.length
+        ? containers.map(c => `<option value="${escq(c.name)}">${esc(c.name)}${c.running ? '' : ' (остановлен)'}</option>`).join('')
+        : '<option value="">— контейнеров нет —</option>';
+    } catch(_) {
+      sel.innerHTML = '<option value="">— не удалось загрузить —</option>';
+    }
+  }
+  document.getElementById('bk-form').classList.add('open');
+  setTimeout(() => document.getElementById('bk-f-name').focus(), 50);
+}
+
+function bkCloseForm() {
+  document.getElementById('bk-form').classList.remove('open');
+}
+
+async function bkSubmitForm() {
+  const name = document.getElementById('bk-f-name').value.trim();
+  if (!name) { toast('Укажите название', 'err'); return; }
+  const body = { type: bkFormType, name };
+  if (bkFormType === 'folder') {
+    body.path = document.getElementById('bk-f-path').value.trim();
+    if (!body.path) { toast('Укажите путь', 'err'); return; }
+  } else {
+    body.container = document.getElementById('bk-f-container').value;
+    body.db = document.getElementById('bk-f-db').value.trim();
+    body.db_user = document.getElementById('bk-f-dbuser').value.trim() || 'postgres';
+    if (!body.container) { toast('Выберите контейнер', 'err'); return; }
+    if (!body.db) { toast('Укажите базу данных', 'err'); return; }
+  }
+  try {
+    const res = await fetch('/api/backup/items/add', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка', 'err'); return; }
+    toast('✓ Задача добавлена: ' + name, 'ok');
+    bkCloseForm();
+    loadBackup();
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+async function bkDeleteItem(name) {
+  if (!confirm(`Удалить задачу «${name}»? (готовые файлы бекапов останутся)`)) return;
+  try {
+    const res = await fetch('/api/backup/items/delete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка', 'err'); return; }
+    toast('✓ Задача удалена: ' + name, 'ok');
+    loadBackup();
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+// ── Запуск ──
+
+function _bkResultToasts(results) {
+  const okCount = results.filter(r => r.ok).length;
+  results.forEach(r => {
+    if (r.ok) toast(`✓ ${r.name}: ${r.file} (${r.size != null ? fmtBytes(r.size) : '?'})`, 'ok');
+    else      toast(`✗ ${r.name}: ${r.error || 'ошибка'}`, 'err');
+  });
+  return okCount;
+}
+
+async function bkRun(name) {
+  toast(`⏳ Бекапю «${name}»...`, '');
+  try {
+    const res = await fetch('/api/backup/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка', 'err'); return; }
+    _bkResultToasts(data.results);
+    loadBackup();
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+async function bkRunAll() {
+  toast('⏳ Бекапю все задачи...', '');
+  try {
+    const res = await fetch('/api/backup/run', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name: 'all' }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка', 'err'); return; }
+    const okCount = _bkResultToasts(data.results);
+    toast(`Итог: ${okCount}/${data.results.length} успешно`, okCount === data.results.length ? 'ok' : 'err');
+    loadBackup();
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+async function bkDeleteFile(name) {
+  if (!confirm(`Удалить файл бекапа «${name}»?`)) return;
+  try {
+    const res = await fetch('/api/backup/files/delete', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name }),
+    });
+    const data = await res.json();
+    if (!res.ok) { toast(data.detail || 'Ошибка', 'err'); return; }
+    toast('✓ Файл удалён: ' + name, 'ok');
+    loadBackup();
+  } catch(e) { toast('Ошибка: ' + e.message, 'err'); }
+}
+
+
+// ════════════════════════════════════════════════════════════
 //  AUTO-REFRESH ENGINE
 // ════════════════════════════════════════════════════════════
 
@@ -1183,7 +2142,22 @@ function stopRefresher(name) {
 //  INIT
 // ════════════════════════════════════════════════════════════
 
+updateThemeBtn();
 connectStats();
+loadServices();
+
+// Ctrl+S / Cmd+S в редакторе — сохранить
+document.getElementById('fs-editor-text').addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 's') { e.preventDefault(); fsSave(); }
+});
+// Enter в prompt-диалоге — подтвердить
+document.getElementById('fs-prompt-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter') fsPromptOk();
+});
+// Enter в форме бэкапа — подтвердить
+document.getElementById('bk-form').addEventListener('keydown', e => {
+  if (e.key === 'Enter' && e.target.tagName !== 'SELECT') bkSubmitForm();
+});
 </script>
 </body>
 </html>

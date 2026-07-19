@@ -1,8 +1,8 @@
 {
-  "host": "ip",
-  "port": 0,
-  "username": "login",
-  "password": "pass",
+  "host": "89.108.78.149",
+  "port": 22,
+  "username": "root",
+  "password": "jsuO44mjsYLkOMnw",
   "key_path": "~/.ssh/id_rsa",
   "nginx_log": "/var/log/nginx/access.log",
   "nginx_error_log": "/var/log/nginx/error.log",
@@ -12,5 +12,9 @@
   ],
   "services": [
     "nginx"
-  ]
+  ],
+  "backup": {
+    "dest_dir": "/root/backups",
+    "items": []
+  }
 }
